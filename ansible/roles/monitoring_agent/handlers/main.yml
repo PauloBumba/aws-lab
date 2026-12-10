@@ -1,0 +1,5 @@
+---
+- name: restart node_exporter
+  systemd:
+    name: prometheus-node-exporter
+    state: restarted

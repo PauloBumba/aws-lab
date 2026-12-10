@@ -1,0 +1,24 @@
+---
+- name: Configuração base de todos os servidores Linux
+  hosts: linux_servers:databases:monitoring
+  gather_facts: true
+  roles:
+    - base_linux
+
+- name: PostgreSQL primário + réplica streaming
+  hosts: databases
+  gather_facts: true
+  roles:
+    - postgres
+
+- name: Exporters de métricas (node_exporter / postgres_exporter)
+  hosts: linux_servers:databases:monitoring
+  gather_facts: false
+  roles:
+    - monitoring_agent
+
+# - name: Configuração Windows (WinRM + hardening)
+#   hosts: windows_servers
+#   gather_facts: false
+#   roles:
+#     - windows_base

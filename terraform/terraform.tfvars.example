@@ -1,0 +1,9 @@
+aws_region   = "us-east-1"
+aws_profile  = ""            # ou nome do profile SSO
+project      = "lab"
+
+# Autenticação: prefira `aws configure sso` ou variáveis de ambiente.
+# key_name     = "lab-key"    # EC2 Key Pair existente (opcional)
+# ssh_public_key = "ssh-ed25519 AAAA..."
+
+use_nat_gateway = false      # true = NAT Gateway (~$32/mês); false = t3.nano NAT

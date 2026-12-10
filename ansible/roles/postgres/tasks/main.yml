@@ -1,0 +1,66 @@
+---
+- name: Instala PostgreSQL
+  apt:
+    name:
+      - postgresql
+      - postgresql-contrib
+    state: present
+    update_cache: true
+
+- name: Instala dependência Python para módulos PostgreSQL
+  apt:
+    name: python3-psycopg2
+    state: present
+
+- name: Detecta versão do PostgreSQL instalada
+  shell: ls -d /etc/postgresql/*/main | head -1
+  register: pg_conf_dir_fact
+  changed_when: false
+
+- name: Configura listen_addresses
+  lineinfile:
+    path: "{{ pg_conf_dir_fact.stdout }}/postgresql.conf"
+    regexp: "^#?listen_addresses"
+    line: "listen_addresses = '*'"
+  notify: restart postgresql
+
+- name: Permite conexões na rede lab
+  blockinfile:
+    path: "{{ pg_conf_dir_fact.stdout }}/pg_hba.conf"
+    block: |
+      host all all {{ pg_hba_network }} md5
+      host replication replicator {{ pg_hba_network }} md5
+  notify: restart postgresql
+
+- name: Cria usuário de replicação (primário)
+  postgresql_user:
+    name: replicator
+    password: "{{ pg_replicator_password }}"
+    role_attr_flags: REPLICATION
+  become_user: postgres
+  when: pg_role == 'primary'
+
+- name: Configura primário para replicação
+  lineinfile:
+    path: "{{ pg_conf_dir_fact.stdout }}/postgresql.conf"
+    regexp: "^#?{{ item.key }}"
+    line: "{{ item.key }} = {{ item.value }}"
+  loop:
+    - { key: "wal_level", value: "replica" }
+    - { key: "max_wal_senders", value: "10" }
+    - { key: "wal_keep_size", value: "1GB" }
+  when: pg_role == 'primary'
+  notify: restart postgresql
+
+- name: Cria database da aplicação (primário)
+  postgresql_db:
+    name: appdb
+    owner: postgres
+  become_user: postgres
+  when: pg_role == 'primary'
+
+- name: Inicia PostgreSQL
+  systemd:
+    name: postgresql
+    enabled: true
+    state: started

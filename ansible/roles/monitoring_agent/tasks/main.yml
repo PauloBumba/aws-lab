@@ -1,0 +1,32 @@
+---
+# Exporta métricas para o Prometheus via node_exporter + postgres_exporter.
+# Para réplica (pg_role=replica), o postgres_exporter aponta para o primário
+# ou monitora a réplica local com usuário read-only — Fase 2 detalha isso.
+
+- name: Cria usuário de leitura para postgres_exporter
+  postgresql_user:
+    name: exporter
+    password: "{{ pg_exporter_password }}"
+    role_attr_flags: ""
+  become_user: postgres
+  when: pg_role is defined and pg_role == 'primary'
+  ignore_errors: true
+
+- name: Instala node_exporter
+  apt:
+    name: prometheus-node-exporter
+    state: present
+    update_cache: true
+
+- name: node_exporter escuta em todas as interfaces
+  lineinfile:
+    path: /etc/default/prometheus-node-exporter
+    regexp: "^ARGS="
+    line: "ARGS=--web.listen-address=:9100"
+  notify: restart node_exporter
+
+- name: Inicia node_exporter
+  systemd:
+    name: prometheus-node-exporter
+    enabled: true
+    state: started

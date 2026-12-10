@@ -1,0 +1,11 @@
+# Terraform
+terraform/.terraform/
+terraform/.terraform.lock.hcl
+terraform/terraform.tfstate
+terraform/terraform.tfstate.backup
+terraform/tfplan
+terraform/terraform.tfvars
+!terraform/terraform.tfvars.example
+
+# Inventário gerado
+ansible/inventory/hosts.ini

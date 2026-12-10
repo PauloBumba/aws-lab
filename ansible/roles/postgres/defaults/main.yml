@@ -1,0 +1,4 @@
+postgres_version: "16"
+pg_role: "primary"   # sobrescrito por host (db-postgres-02 -> replica)
+pg_replicator_password: "Replic8r!Lab"
+pg_hba_network: "192.168.122.0/24"

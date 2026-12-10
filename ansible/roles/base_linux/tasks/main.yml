@@ -1,0 +1,58 @@
+---
+- name: Atualiza pacotes e instala utilitários base
+  apt:
+    update_cache: true
+    name:
+      - open-vm-tools
+      - open-vm-tools-desktop
+      - qemu-guest-agent
+      - curl
+      - git
+      - htop
+      - vim
+      - unattended-upgrades
+    state: present
+  when: ansible_os_family == "Debian"
+
+- name: Inicia open-vm-tools (VMware Tools)
+  systemd:
+    name: vmtoolsd
+    enabled: true
+    state: started
+  failed_when: false
+
+- name: Inicia qemu-guest-agent
+  systemd:
+    name: qemu-guest-agent
+    enabled: true
+    state: started
+  failed_when: false
+
+- name: Garante timezone e NTP
+  community.general.timezone:
+    name: America/Sao_Paulo
+
+- name: Hardening leve (SSH por chave, desativa root login por senha)
+  lineinfile:
+    path: /etc/ssh/sshd_config
+    regexp: "^{{ item.key }}"
+    line: "{{ item.key }} {{ item.value }}"
+    validate: /usr/sbin/sshd -t -f %s
+  loop:
+    - { key: "PasswordAuthentication", value: "no" }
+    - { key: "PermitRootLogin", value: "prohibit-password" }
+  notify: restart sshd
+
+- name: Cria usuário de automação
+  user:
+    name: devin
+    groups: sudo
+    shell: /bin/bash
+    append: true
+
+- name: Configura sudo sem senha para o usuário de automação
+  copy:
+    dest: /etc/sudoers.d/devin
+    content: "devin ALL=(ALL) NOPASSWD:ALL\n"
+    mode: "0440"
+    validate: /usr/sbin/visudo -cf %s
