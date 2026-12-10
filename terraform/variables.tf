@@ -52,6 +52,18 @@ variable "enable_deletion_protection" {
   default     = false
 }
 
+variable "allowed_ssh_source" {
+  description = "CIDR de origem permitido p/ SSH no bastion (ex: seu IP /32). '*' p/ lab"
+  type        = string
+  default     = "*"
+}
+
+variable "bastion_instance_type" {
+  description = "Tipo da instância bastion"
+  type        = string
+  default     = "t3.nano"
+}
+
 # Segmentos do ambiente empresarial simulado (equivalente às VLANs)
 variable "segments" {
   description = "Mapeamento nome->CIDR dos subnets privados"

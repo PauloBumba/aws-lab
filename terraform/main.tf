@@ -232,6 +232,14 @@ resource "aws_security_group" "tier" {
     cidr_blocks = [var.public_subnet_cidr]
   }
 
+  ingress {
+    description     = "SSH via bastion"
+    from_port       = 22
+    to_port         = 22
+    protocol        = "tcp"
+    security_groups = [aws_security_group.bastion.id]
+  }
+
   egress {
     from_port   = 0
     to_port     = 0
@@ -296,6 +304,98 @@ data "aws_ami" "nat" {
   }
 }
 
+data "aws_ami" "al2023" {
+  most_recent = true
+  owners      = ["amazon"]
+
+  filter {
+    name   = "name"
+    values = ["al2023-ami-2023.*-x86_64"]
+  }
+}
+
+# --- IAM / SSM (acesso via plataforma: Session Manager) ----------------------
+
+data "aws_iam_policy_document" "ec2_assume" {
+  statement {
+    actions = ["sts:AssumeRole"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["ec2.amazonaws.com"]
+    }
+  }
+}
+
+resource "aws_iam_role" "lab" {
+  name               = "${local.name}-instance-role"
+  assume_role_policy = data.aws_iam_policy_document.ec2_assume.json
+
+  tags = { Name = "${local.name}-instance-role" }
+}
+
+resource "aws_iam_role_policy_attachment" "ssm" {
+  role       = aws_iam_role.lab.name
+  policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
+}
+
+resource "aws_iam_instance_profile" "lab" {
+  name = "${local.name}-instance-profile"
+  role = aws_iam_role.lab.name
+}
+
+# --- Bastion (salto SSH p/ as VMs privadas) ------------------------------------
+
+resource "aws_security_group" "bastion" {
+  name        = "${local.name}-bastion"
+  description = "Bastion: SSH de allowed_ssh_source, resto egress"
+  vpc_id      = aws_vpc.lab.id
+
+  ingress {
+    description = "SSH do admin"
+    from_port   = 22
+    to_port     = 22
+    protocol    = "tcp"
+    cidr_blocks = [var.allowed_ssh_source]
+  }
+
+  egress {
+    from_port   = 0
+    to_port     = 0
+    protocol    = "-1"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  tags = { Name = "${local.name}-bastion" }
+}
+
+resource "aws_instance" "bastion" {
+  ami                    = data.aws_ami.al2023.id
+  instance_type          = var.bastion_instance_type
+  subnet_id              = aws_subnet.public.id
+  vpc_security_group_ids = [aws_security_group.bastion.id]
+  key_name               = var.key_name != "" ? var.key_name : null
+  iam_instance_profile   = aws_iam_instance_profile.lab.name
+
+  # Injeta a mesma chave pública das VMs para SSH direto no bastion
+  user_data = var.ssh_public_key == "" ? "" : join("\n", [
+    "#!/bin/bash",
+    "mkdir -p /home/ec2-user/.ssh",
+    "echo \"${trimspace(var.ssh_public_key)}\" > /home/ec2-user/.ssh/authorized_keys",
+    "chown -R ec2-user:ec2-user /home/ec2-user/.ssh",
+    "chmod 700 /home/ec2-user/.ssh && chmod 600 /home/ec2-user/.ssh/authorized_keys",
+  ])
+
+  tags = {
+    Name    = "${local.name}-bastion"
+    Project = var.project
+  }
+
+  lifecycle {
+    ignore_changes = [ami]
+  }
+}
+
 # --- Instâncias ---------------------------------------------------------------
 
 resource "aws_instance" "vm" {
@@ -306,6 +406,7 @@ resource "aws_instance" "vm" {
   subnet_id              = aws_subnet.private[each.value.segment].id
   vpc_security_group_ids = concat([aws_security_group.tier[each.value.segment].id], contains(keys(local.vms), "win-dc-01") && each.value.os == "windows" ? [aws_security_group.windows_rdp[0].id] : [])
   key_name               = var.key_name != "" ? var.key_name : null
+  iam_instance_profile   = aws_iam_instance_profile.lab.name
 
   # root SSH key injetada via user_data (independe de key pair)
   user_data = each.value.os == "linux" ? templatefile("${path.module}/cloud-init.yaml.tftpl", {
@@ -348,4 +449,14 @@ output "instance_ips" {
 
 output "nat_instance_public_ip" {
   value = var.use_nat_gateway ? aws_eip.nat[0].public_ip : try(aws_instance.nat[0].public_ip, null)
+}
+
+output "bastion_public_ip" {
+  description = "IP público do bastion (SSH admin)"
+  value       = aws_instance.bastion.public_ip
+}
+
+output "bastion_instance_id" {
+  description = "ID do bastion (SSM start-session)"
+  value       = aws_instance.bastion.id
 }

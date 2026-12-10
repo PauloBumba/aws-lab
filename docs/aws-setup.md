@@ -42,7 +42,49 @@ terraform plan
 terraform apply
 ```
 
-## 4. Inventário Ansible
+## 4. Acesso às VMs
+
+### SSH admin (via bastion)
+
+As VMs ficam em subnets privadas. O Terraform cria um **bastion** no subnet
+público (~US$3/mês, t3.nano):
+
+```bash
+terraform output bastion_public_ip
+
+# SSH direto no bastion (usuário ec2-user)
+ssh -i ~/.ssh/lab-key.pem ec2-user@<bastion_public_ip>
+
+# Salto para uma VM do lab (root via chave do cloud-init)
+ssh -J ec2-user@<bastion_public_ip> -i ~/.ssh/id_ed25519 root@<private_ip>
+```
+
+Para o Ansible usar o salto automaticamente:
+
+```bash
+BASTION_IP=<bastion_public_ip> ./scripts/gen-inventory.sh
+# hosts.ini sai com ansible_ssh_common_args=-o ProxyJump=ec2-user@<bastion>
+```
+
+### Acesso via plataforma (sem SSH)
+
+Todas as instâncias têm IAM role com `AmazonSSMManagedInstanceCore`:
+
+```bash
+# Session Manager (shell web) — não precisa de IP/porta aberta
+aws ssm start-session --target <instance-id>
+
+# Ou pelo console: EC2 → Instances → selecionar → Connect → Session Manager
+
+# Listar instâncias gerenciadas pelo SSM
+aws ssm describe-instance-information --region us-east-1 \
+  --query 'InstanceInformationList[].{Id:InstanceId,Name:ComputerName,Status:PingStatus}'
+```
+
+Também funciona **EC2 Instance Connect** (console → Connect → EC2 Instance
+Connect) se a SG do bastion/VM permitir — o bastion já tem SSH aberto.
+
+## 5. Inventário Ansible
 
 ```bash
 ./scripts/gen-inventory.sh   # gera ansible/inventory/hosts.ini via EC2 API

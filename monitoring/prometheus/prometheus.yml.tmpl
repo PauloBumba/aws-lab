@@ -1,0 +1,25 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  # Todas as VMs Linux (node_exporter :9100) — gerado por scripts/gen-monitoring.sh
+  - job_name: node-linux
+    static_configs:
+      - targets:
+__NODE_TARGETS__
+
+  # PostgreSQL (postgres_exporter :9187) — só db-*
+  - job_name: postgres
+    static_configs:
+      - targets:
+__PG_TARGETS__
+
+  # Hypervisor / outros alvos manuais — ajuste conforme o ambiente
+  # - job_name: host-node
+  #   static_configs:
+  #     - targets: ["192.168.1.10:9100"]

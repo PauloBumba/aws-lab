@@ -9,3 +9,4 @@ terraform/terraform.tfvars
 
 # Inventário gerado
 ansible/inventory/hosts.ini
+monitoring/prometheus/prometheus.yml
